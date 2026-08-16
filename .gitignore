@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*$py.class
+_temp_output.png
+static/uploads/
+.env
+venv/
+env/

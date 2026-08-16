@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Background Remover</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Background Remover</h1>
+    <p class="subtitle">Drop an image or click to upload</p>
+
+    <div class="upload-zone" id="dropZone">
+      <div class="upload-content" id="uploadContent">
+        <div class="icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <p>Drag & drop or <span class="link">browse</span></p>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+      </div>
+      <div class="preview-area" id="previewArea" style="display:none">
+        <img id="preview" alt="Preview">
+      </div>
+    </div>
+
+    <div class="options">
+      <label class="option">
+        <input type="checkbox" id="alphaMatting">
+        <span>Alpha matting (better edges, slower)</span>
+      </label>
+      <label class="option">
+        <span>Background color</span>
+        <input type="color" id="bgcolor" value="#000000">
+        <span class="muted">(optional)</span>
+      </label>
+    </div>
+
+    <button id="removeBtn" disabled>Remove Background</button>
+
+    <div class="result" id="resultArea" style="display:none">
+      <h2>Result</h2>
+      <img id="resultImg" alt="Result">
+      <a id="downloadBtn" class="download-btn" download="output_nobg.png">Download</a>
+    </div>
+
+    <div class="spinner" id="spinner" style="display:none">
+      <div class="loader"></div>
+      <p>Processing...</p>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const uploadContent = document.getElementById('uploadContent');
+    const previewArea = document.getElementById('previewArea');
+    const preview = document.getElementById('preview');
+    const removeBtn = document.getElementById('removeBtn');
+    const resultArea = document.getElementById('resultArea');
+    const resultImg = document.getElementById('resultImg');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const spinner = document.getElementById('spinner');
+    const alphaMatting = document.getElementById('alphaMatting');
+    const bgcolor = document.getElementById('bgcolor');
+
+    let currentFile = null;
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const files = e.dataTransfer.files;
+      if (files.length) handleFile(files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      if (!file.type.startsWith('image/')) return;
+      currentFile = file;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        preview.src = e.target.result;
+        uploadContent.style.display = 'none';
+        previewArea.style.display = 'block';
+        removeBtn.disabled = false;
+        resultArea.style.display = 'none';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    removeBtn.addEventListener('click', async () => {
+      if (!currentFile) return;
+      removeBtn.disabled = true;
+      spinner.style.display = 'block';
+      resultArea.style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('image', currentFile);
+      if (alphaMatting.checked) formData.append('alpha_matting', 'on');
+      const color = bgcolor.value;
+      if (color !== '#000000') formData.append('bgcolor', color);
+
+      try {
+        const res = await fetch('/remove', { method: 'POST', body: formData });
+        if (!res.ok) throw new Error('Server error');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        resultImg.src = url;
+        downloadBtn.href = url;
+        downloadBtn.download = currentFile.name.replace(/\.[^.]+$/, '_nobg.png');
+        resultArea.style.display = 'block';
+      } catch (err) {
+        alert('Error processing image: ' + err.message);
+      } finally {
+        removeBtn.disabled = false;
+        spinner.style.display = 'none';
+      }
+    });
+
+    dropZone.addEventListener('click', (e) => {
+      if (e.target === preview || preview.contains(e.target)) return;
+      fileInput.click();
+    });
+  </script>
+</body>
+</html>
